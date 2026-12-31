@@ -1,6 +1,6 @@
 # Invoice processing in the background
 
-**Status:** building
+**Status:** done
 
 ## Problem
 

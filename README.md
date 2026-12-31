@@ -2,28 +2,37 @@
 
 [![Tests](https://github.com/AbarcaGerson/laravel-invoice-api/actions/workflows/tests.yml/badge.svg)](https://github.com/AbarcaGerson/laravel-invoice-api/actions/workflows/tests.yml)
 
-Business API for creating invoices and preparing them for async processing.
+API that creates invoices, answers at once and processes them in the background with AWS SQS and S3.
 
-## Responsibility
+## How It Works
 
-This service owns invoice creation and invoice status.
+1. The API receives an invoice, calculates its totals and saves it in MySQL as `pending`.
+2. It sends a message to SQS and answers `201` without waiting.
+3. A worker takes the message, saves a JSON copy of the invoice in S3 and marks it `processed`.
+4. After 3 failed attempts the invoice is `failed`, with the reason in `processing_error`.
 
-It will eventually:
+```mermaid
+flowchart LR
+    Client -->|POST /api/invoices| API
+    API -->|pending| MySQL
+    API -->|message| SQS
+    SQS --> Worker
+    Worker -->|JSON file| S3
+    Worker -->|processed or failed| MySQL
+```
 
-1. Receive invoice creation requests.
-2. Save invoices and invoice items in MySQL.
-3. Publish an `invoice.created` message to SQS.
-4. Respond quickly with a `pending` invoice status.
-5. Expose endpoints to check invoice status.
-
-It does not generate files and it does not store files in S3 directly. Those responsibilities belong to the future worker and the existing storage API.
+See the [spec](docs/specs/2026-12-invoice-processing.md) for the cases that can break and the decisions taken.
 
 ## Local Services
 
 | Service | Container | Host Port | Internal Host |
 | --- | --- | --- | --- |
 | Laravel API | `invoice_api` | `8002` | `api:8000` |
+| Worker | `invoice_api_worker` | | |
 | MySQL | `invoice_api_mysql` | `3309` | `db:3306` |
+| Floci (local AWS) | `invoice_api_floci` | `4568` | `floci:4566` |
+
+Floci replaces SQS and S3 on the laptop, so no AWS account is needed.
 
 ## First Setup
 
@@ -32,6 +41,8 @@ cp .env.example .env
 docker compose up --build -d
 docker compose exec api php artisan key:generate
 docker compose exec api php artisan migrate
+docker compose exec api php artisan aws:create-resources
+docker compose restart worker
 ```
 
 Then open:
@@ -39,6 +50,14 @@ Then open:
 ```text
 http://localhost:8002
 ```
+
+Run the tests:
+
+```bash
+docker compose exec api php artisan test
+```
+
+The worker keeps the code in memory: after changing a job, run `docker compose restart worker`.
 
 ## API Endpoints
 
@@ -141,27 +160,17 @@ GET /api/invoices/{id}
 | `processed` | Worker finished and stored the generated file |
 | `failed` | Worker failed to process the invoice |
 
-## Architecture Direction
+## When Something Fails
 
-Current repositories:
-
-| Repository | Role |
+| Case | What happens |
 | --- | --- |
-| `laravel-floci-s3-lab` | Storage API / S3 lab |
-| `laravel-aws-sqs-lab` | SQS learning lab |
-| `laravel-invoice-api` | Business API for invoices |
-
-Next repository planned:
-
-| Repository | Role |
-| --- | --- |
-| `laravel-invoice-worker` | Background worker that consumes SQS and calls the storage API |
+| SQS delivers a message twice | A processed invoice is left as it is |
+| The queue is down | The invoice is saved as `pending`. Send it again with `php artisan invoices:requeue` |
+| The worker stops halfway | The message returns to the queue after 60 seconds |
+| S3 keeps failing | After 3 attempts the invoice is `failed`. Try again with `php artisan queue:retry all` |
 
 ## Current Status
 
-- Laravel 12 base project is pushed.
-- Docker services are configured.
-- MySQL environment variables are prepared.
-- Invoice header, items, service, controller and API routes are ready.
+- Invoices are created, sent to SQS, processed by the worker and stored in S3.
 - Automated tests run on every push with GitHub Actions.
-- SQS publishing is pending.
+- Next: a signed XML for SUNAT instead of the JSON copy.
