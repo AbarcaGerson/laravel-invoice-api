@@ -1,5 +1,7 @@
 # Laravel Invoice API
 
+[![Tests](https://github.com/AbarcaGerson/laravel-invoice-api/actions/workflows/tests.yml/badge.svg)](https://github.com/AbarcaGerson/laravel-invoice-api/actions/workflows/tests.yml)
+
 Business API for creating invoices and preparing them for async processing.
 
 ## Responsibility
@@ -161,4 +163,5 @@ Next repository planned:
 - Docker services are configured.
 - MySQL environment variables are prepared.
 - Invoice header, items, service, controller and API routes are ready.
+- Automated tests run on every push with GitHub Actions.
 - SQS publishing is pending.
