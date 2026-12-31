@@ -32,7 +32,7 @@ class StoreInvoiceRequest extends FormRequest
             'items.*.unit_code' => ['sometimes', 'string', 'max:10'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.0001'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
-            'items.*.tax_affectation_type' => ['sometimes', 'string', 'size:2'],
+            'items.*.tax_affectation_type' => ['sometimes', 'string', Rule::in(['10', '20', '30', '40'])],
         ];
     }
 }

@@ -173,6 +173,53 @@ class InvoiceTest extends TestCase
         $this->postJson('/api/invoices', $data)->assertCreated();
     }
 
+    public function test_it_does_not_charge_igv_on_exempt_items(): void
+    {
+        // 20 exempt, 30 not subject to IGV, 40 export
+        foreach (['20', '30', '40'] as $index => $taxAffectationType) {
+            $data = $this->invoiceData();
+            $data['number'] = $index + 1;
+            $data['items'] = [
+                [
+                    'description' => 'Producto demo',
+                    'quantity' => 1,
+                    'unit_price' => 100,
+                    'tax_affectation_type' => $taxAffectationType,
+                ],
+            ];
+
+            $response = $this->postJson('/api/invoices', $data);
+
+            $response->assertCreated();
+            $response->assertJsonPath('data.igv_amount', '0.00');
+            $response->assertJsonPath('data.total_amount', '100.00');
+        }
+    }
+
+    public function test_it_charges_igv_only_on_the_taxed_items(): void
+    {
+        $data = $this->invoiceData();
+        $data['items'][1]['tax_affectation_type'] = '20';
+
+        $response = $this->postJson('/api/invoices', $data);
+
+        // 200.00 taxed + 36.00 of IGV + 50.00 exempt
+        $response->assertJsonPath('data.taxable_amount', '200.00');
+        $response->assertJsonPath('data.igv_amount', '36.00');
+        $response->assertJsonPath('data.total_amount', '286.00');
+    }
+
+    public function test_it_rejects_a_tax_affectation_type_it_cannot_calculate(): void
+    {
+        $data = $this->invoiceData();
+        $data['items'][0]['tax_affectation_type'] = '11';
+
+        $response = $this->postJson('/api/invoices', $data);
+
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors('items.0.tax_affectation_type');
+    }
+
     public function test_it_shows_an_invoice_with_its_items(): void
     {
         $this->postJson('/api/invoices', $this->invoiceData());

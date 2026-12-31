@@ -97,6 +97,19 @@ Request body:
 
 The API calculates invoice totals from the item lines. Clients do not send `taxable_amount`, `igv_amount` or `total_amount`.
 
+The number cannot be repeated for the same document type and series: the API answers `422`.
+
+IGV depends on the `tax_affectation_type` of each item:
+
+| Code | Meaning | IGV |
+| --- | --- | --- |
+| `10` | Taxed (default) | 18% |
+| `20` | Exempt | 0 |
+| `30` | Not subject to IGV | 0 |
+| `40` | Export | 0 |
+
+Other codes are rejected because their tax is not calculated yet.
+
 Show invoice:
 
 ```http
@@ -113,7 +126,7 @@ GET /api/invoices/{id}
 | `issue_date` / `due_date` | Document dates |
 | `customer_document_type` | Customer document type. Example: `6` for RUC |
 | `customer_document_number` | Customer document number |
-| `taxable_amount` | Calculated taxable base |
+| `taxable_amount` | Calculated taxable base. Only items with IGV |
 | `igv_amount` | Calculated IGV amount |
 | `total_amount` | Calculated document total |
 

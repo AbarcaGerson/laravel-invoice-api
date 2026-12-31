@@ -12,6 +12,8 @@ class InvoiceService
 {
     private const IGV_RATE = 0.18;
 
+    private const TAXED = '10';
+
     public function create(array $data): Invoice
     {
         try {
@@ -60,7 +62,12 @@ class InvoiceService
             $quantity = (float) $item['quantity'];
             $unitPrice = (float) $item['unit_price'];
             $taxableAmount = round($quantity * $unitPrice, 2);
-            $igvAmount = round($taxableAmount * self::IGV_RATE, 2);
+            $taxAffectationType = $item['tax_affectation_type'] ?? self::TAXED;
+            $igvAmount = 0;
+
+            if ($taxAffectationType === self::TAXED) {
+                $igvAmount = round($taxableAmount * self::IGV_RATE, 2);
+            }
 
             return [
                 'line_number' => $index + 1,
@@ -72,15 +79,23 @@ class InvoiceService
                 'taxable_amount' => $taxableAmount,
                 'igv_amount' => $igvAmount,
                 'total_amount' => round($taxableAmount + $igvAmount, 2),
-                'tax_affectation_type' => $item['tax_affectation_type'] ?? '10',
+                'tax_affectation_type' => $taxAffectationType,
             ];
         }, $items, array_keys($items));
     }
 
     private function calculateTotals(array $items): array
     {
+        $taxableAmount = 0;
+
+        foreach ($items as $item) {
+            if ($item['tax_affectation_type'] === self::TAXED) {
+                $taxableAmount += $item['taxable_amount'];
+            }
+        }
+
         return [
-            'taxable_amount' => round(array_sum(array_column($items, 'taxable_amount')), 2),
+            'taxable_amount' => round($taxableAmount, 2),
             'igv_amount' => round(array_sum(array_column($items, 'igv_amount')), 2),
             'total_amount' => round(array_sum(array_column($items, 'total_amount')), 2),
         ];
