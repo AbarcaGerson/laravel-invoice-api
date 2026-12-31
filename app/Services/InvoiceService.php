@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Jobs\ProcessInvoice;
 use App\Models\Invoice;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class InvoiceService
 {
@@ -17,11 +19,25 @@ class InvoiceService
     public function create(array $data): Invoice
     {
         try {
-            return $this->saveInvoice($data);
+            $invoice = $this->saveInvoice($data);
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages([
                 'number' => 'An invoice with this document type, series and number already exists.',
             ]);
+        }
+
+        $this->sendToQueue($invoice);
+
+        return $invoice;
+    }
+
+    private function sendToQueue(Invoice $invoice): void
+    {
+        // The invoice is already saved: if the queue is down, invoices:requeue sends it later
+        try {
+            ProcessInvoice::dispatch($invoice);
+        } catch (Throwable $exception) {
+            report($exception);
         }
     }
 

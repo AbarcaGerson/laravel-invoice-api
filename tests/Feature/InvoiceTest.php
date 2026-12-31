@@ -2,13 +2,23 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessInvoice;
 use App\Models\Invoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use RuntimeException;
 use Tests\TestCase;
 
 class InvoiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Queue::fake();
+    }
 
     public function test_it_creates_an_invoice_with_its_items(): void
     {
@@ -28,6 +38,33 @@ class InvoiceTest extends TestCase
         $response = $this->postJson('/api/invoices', $this->invoiceData());
 
         $response->assertJsonPath('data.status', Invoice::STATUS_PENDING);
+    }
+
+    public function test_it_sends_the_invoice_to_the_queue(): void
+    {
+        $this->postJson('/api/invoices', $this->invoiceData());
+
+        $invoice = Invoice::query()->firstOrFail();
+        Queue::assertPushed(ProcessInvoice::class, 1);
+        Queue::assertPushed(fn (ProcessInvoice $job) => $job->invoice->is($invoice));
+    }
+
+    public function test_a_rejected_invoice_is_not_sent_to_the_queue(): void
+    {
+        $this->postJson('/api/invoices', [])->assertUnprocessable();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_it_saves_the_invoice_when_the_queue_is_down(): void
+    {
+        Queue::shouldReceive('connection->push')->andThrow(new RuntimeException('Queue is down'));
+
+        $response = $this->postJson('/api/invoices', $this->invoiceData());
+
+        $response->assertCreated();
+        $response->assertJsonPath('data.status', Invoice::STATUS_PENDING);
+        $this->assertDatabaseCount('invoices', 1);
     }
 
     public function test_it_calculates_igv_and_totals_from_the_items(): void
