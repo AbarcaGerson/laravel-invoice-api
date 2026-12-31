@@ -14,6 +14,26 @@ services:
       APP_DEBUG: true
     depends_on:
       - db
+      - floci
+    networks:
+      - invoice_api_network
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: invoice_api_worker
+    restart: unless-stopped
+    command: php artisan queue:work
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/vendor
+    environment:
+      APP_ENV: local
+      APP_DEBUG: true
+    depends_on:
+      - db
+      - floci
     networks:
       - invoice_api_network
 
@@ -33,10 +53,28 @@ services:
     networks:
       - invoice_api_network
 
+  floci:
+    image: floci/floci:latest
+    container_name: invoice_api_floci
+    restart: unless-stopped
+    ports:
+      - "4568:4566"
+    environment:
+      AWS_DEFAULT_REGION: us-east-1
+      FLOCI_HOSTNAME: floci
+      FLOCI_STORAGE_MODE: hybrid
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+    volumes:
+      - floci_data:/app/data
+    networks:
+      - invoice_api_network
+
 networks:
   invoice_api_network:
     driver: bridge
 
 volumes:
   mysql_data:
+    driver: local
+  floci_data:
     driver: local

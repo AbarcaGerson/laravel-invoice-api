@@ -61,6 +61,12 @@ return [
             'queue' => env('SQS_QUEUE', 'default'),
             'suffix' => env('SQS_SUFFIX'),
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+            'endpoint' => env('AWS_ENDPOINT'),
+            'retries' => 1,
+            'http' => [
+                'timeout' => 10,
+                'connect_timeout' => 2,
+            ],
             'after_commit' => false,
         ],
 
