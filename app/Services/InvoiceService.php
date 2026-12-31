@@ -3,14 +3,27 @@
 namespace App\Services;
 
 use App\Models\Invoice;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class InvoiceService
 {
     private const IGV_RATE = 0.18;
 
     public function create(array $data): Invoice
+    {
+        try {
+            return $this->saveInvoice($data);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'number' => 'An invoice with this document type, series and number already exists.',
+            ]);
+        }
+    }
+
+    private function saveInvoice(array $data): Invoice
     {
         return DB::transaction(function () use ($data): Invoice {
             $items = $this->buildItems($data['items']);

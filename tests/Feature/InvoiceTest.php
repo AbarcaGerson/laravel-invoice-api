@@ -151,6 +151,28 @@ class InvoiceTest extends TestCase
         $response->assertJsonValidationErrors('items.0.quantity');
     }
 
+    public function test_it_rejects_a_repeated_invoice_number(): void
+    {
+        $this->postJson('/api/invoices', $this->invoiceData())->assertCreated();
+
+        $response = $this->postJson('/api/invoices', $this->invoiceData());
+
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors('number');
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('invoice_items', 2);
+    }
+
+    public function test_it_allows_the_same_number_in_another_series(): void
+    {
+        $this->postJson('/api/invoices', $this->invoiceData())->assertCreated();
+
+        $data = $this->invoiceData();
+        $data['series'] = 'F002';
+
+        $this->postJson('/api/invoices', $data)->assertCreated();
+    }
+
     public function test_it_shows_an_invoice_with_its_items(): void
     {
         $this->postJson('/api/invoices', $this->invoiceData());
